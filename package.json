@@ -1,28 +1,23 @@
 {
   "name": "plexus",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:e2e": "playwright test",
-    "test:e2e:model": "E2E_LOCAL_MODEL=1 playwright test e2e/local-model.spec.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "^5.2.5",
     "@fontsource/ibm-plex-mono": "^5.2.5",
-    "@huggingface/transformers": "^4.3.0",
-    "@mediapipe/tasks-vision": "^0.10.35",
+    "@mediapipe/tasks-vision": "0.10.35",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.54.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^5.0.0",

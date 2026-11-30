@@ -2,25 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
-    <script>
-      // Resolve the theme before first paint so dark mode never flashes white.
-      try {
-        var plexusTheme = localStorage.getItem("plexus.theme");
-        if (plexusTheme !== "dark" && plexusTheme !== "light") {
-          plexusTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        }
-        document.documentElement.dataset.theme = plexusTheme;
-      } catch (e) {
-        /* storage disabled — default to light */
-      }
-    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#07080b" />
     <meta
       name="description"
-      content="Plexus — draw diagrams in the air. Hand-tracked sketching that resolves rough strokes into clean, editable vector figures."
+      content="Plexus — an instrument you play in the air. Melody in one hand, chords in the other, a band underneath. Runs entirely in your browser."
     />
-    <title>Plexus — sketch to clean diagram</title>
+    <meta property="og:title" content="Plexus — play music in the air" />
+    <meta
+      property="og:description"
+      content="A hand-tracked instrument: melody in one hand, chords in the other, drums, bass and a looper underneath. No install, nothing leaves your device."
+    />
+    <title>Plexus — play music in the air</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
