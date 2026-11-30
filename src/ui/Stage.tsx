@@ -6,7 +6,13 @@ import { Visuals, yToExpr } from "./visuals";
 
 const FINGERS = ["index", "middle", "ring", "pinky"];
 
-export function Stage({ videoRef }: { videoRef: React.RefObject<HTMLVideoElement | null> }) {
+export function Stage(props: {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  /** Hide the passive hints while the tutorial is talking. */
+  quiet?: boolean;
+  children?: React.ReactNode;
+}) {
+  const { videoRef, quiet = false, children } = props;
   const s = useStore(settings);
   const l = useStore(live);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -83,7 +89,12 @@ export function Stage({ videoRef }: { videoRef: React.RefObject<HTMLVideoElement
   };
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = laneCoords(e);
-    if (p) app.leadMove(`ptr:${e.pointerId}`, p.x, p.y);
+    if (!p) return;
+    app.leadMove(`ptr:${e.pointerId}`, p.x, p.y);
+    if (live.get().camera !== "on" && e.pointerType === "mouse") app.cursor = p;
+  };
+  const onLeave = () => {
+    if (live.get().camera !== "on") app.cursor = null;
   };
   const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => app.leadUp(`ptr:${e.pointerId}`);
 
@@ -100,8 +111,9 @@ export function Stage({ videoRef }: { videoRef: React.RefObject<HTMLVideoElement
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
+        onPointerLeave={onLeave}
         onContextMenu={(e) => e.preventDefault()}
-        aria-label="Melody lanes. Press and drag to play, or use the A–L keys."
+        aria-label="Melody strings. Press and drag to play, or use the A–L keys."
       />
       {s.chords.map((c, i) => {
         const on = l.chordSlot === i;
@@ -117,7 +129,7 @@ export function Stage({ videoRef }: { videoRef: React.RefObject<HTMLVideoElement
                 left: `${lay.chords[0] * 100}%`,
                 width: `${(lay.chords[1] - lay.chords[0]) * 100}%`,
                 top: `${(lay.chordY[0] + i * cellH) * 100}%`,
-                height: `calc(${cellH * 100}% - 10px)`,
+                height: `calc(${cellH * 100}% - 8px)`,
                 "--h": hue,
               } as React.CSSProperties
             }
@@ -130,19 +142,26 @@ export function Stage({ videoRef }: { videoRef: React.RefObject<HTMLVideoElement
             onContextMenu={(e) => e.preventDefault()}
             aria-label={`Chord ${i + 1}: ${chordName(c)}. Hold to play.`}
           >
-            <span className="chord-roman">{roman(c, s.keyRoot)}</span>
-            <span className="chord-name">{chordName(c)}</span>
-            <span className="chord-hint">
-              <kbd>{i + 1}</kbd> {FINGERS[i]}
+            <span className="chord-num">{i + 1}</span>
+            <span className="chord-main">
+              <span className="chord-name">{chordName(c)}</span>
+              <span className="chord-meta">
+                {roman(c, s.keyRoot)} · {FINGERS[i]}
+              </span>
             </span>
           </button>
         );
       })}
-      {l.camera === "loading" && <div className="stage-note">Starting camera and loading the hand model…</div>}
-      {(l.camera === "denied" || l.camera === "error") && <div className="stage-note" role="alert">{l.cameraMsg}</div>}
-      {l.camera === "on" && l.hands === 0 && (
+      {!quiet && l.camera === "loading" && <div className="stage-note">Starting camera and loading the hand model…</div>}
+      {!quiet && (l.camera === "denied" || l.camera === "error") && (
+        <div className="stage-note" role="alert">
+          {l.cameraMsg}
+        </div>
+      )}
+      {!quiet && l.camera === "on" && l.hands === 0 && (
         <div className="stage-note">Raise your hands into frame — touch thumb to a fingertip to play</div>
       )}
+      {children}
       {l.toast && (
         <div className="toast" role="status">
           {l.toast}

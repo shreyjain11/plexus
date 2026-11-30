@@ -1,39 +1,105 @@
 import { useEffect, useRef, useState } from "react";
 import { app, live, settings } from "../core/app";
 import { useStore } from "../core/store";
-import { NOTE_NAMES, SCALES, pitchHue } from "../music/theory";
-import { Panel, type Tab } from "./Panel";
+import { NOTE_NAMES, SCALES, chordName, pitchHue } from "../music/theory";
+import { HandGlyph, KeyGlyph } from "./Glyphs";
+import { Onboarding, type InputMode } from "./Onboarding";
+import { Panel, TABS, type Tab } from "./Panel";
 import { Stage } from "./Stage";
 
-function Guide() {
+const TOURED = "plexus.toured";
+
+function seenTour(): boolean {
+  try {
+    return localStorage.getItem(TOURED) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function Mark() {
   return (
-    <div className="guide">
+    <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden>
+      <g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity=".55" fill="none">
+        <path d="M6 23 L14 7 L26 13 L20 26 Z M14 7 L20 26 M6 23 L26 13" />
+      </g>
+      <circle cx="6" cy="23" r="3" className="mark-dot" />
+      <circle cx="14" cy="7" r="3" fill="currentColor" />
+      <circle cx="26" cy="13" r="3" fill="currentColor" />
+      <circle cx="20" cy="26" r="3" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The loop button's ring tracks where you are in the four bars. */
+function LoopRing() {
+  const ref = useRef<SVGCircleElement | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      ref.current?.setAttribute("stroke-dashoffset", String(138.2 * (1 - app.loopPhase())));
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <svg viewBox="0 0 52 52" className="ring" aria-hidden>
+      <circle cx="26" cy="26" r="22" className="ring-track" />
+      <circle ref={ref} cx="26" cy="26" r="22" className="ring-fill" strokeDasharray="138.2" strokeDashoffset="138.2" />
+    </svg>
+  );
+}
+
+function Cheatsheet() {
+  return (
+    <div className="cheat">
       <section>
-        <h3>Melody hand</h3>
-        <p>
-          Move sideways to choose a note, touch <b>thumb to index</b> to play it. Raise the hand to brighten the tone
-          and bring in vibrato.
-        </p>
-        <ul>
-          <li><b>Middle</b> adds a harmony</li>
-          <li><b>Ring</b> glides between notes</li>
-          <li><b>Pinky</b> jumps an octave up</li>
-        </ul>
+        <h3>Right hand · melody</h3>
+        <div className="cheat-row">
+          {[
+            ["Index", "play"],
+            ["Middle", "+ harmony"],
+            ["Ring", "glide"],
+            ["Pinky", "octave up"],
+          ].map(([finger, what], i) => (
+            <figure key={finger}>
+              <HandGlyph finger={i} />
+              <figcaption>
+                <b>{finger}</b>
+                {what}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <p>Sideways picks the string. Higher is brighter, with vibrato at the top.</p>
       </section>
       <section>
-        <h3>Chord hand</h3>
-        <p>
-          Touch thumb to <b>index, middle, ring or pinky</b> to hold chords 1–4. Raise the hand to open the filter;
-          tilt the wrist for more space.
-        </p>
+        <h3>Left hand · chords</h3>
+        <div className="cheat-row">
+          <figure>
+            <HandGlyph cycle left />
+            <figcaption>
+              <b>Any finger</b>chords 1–4
+            </figcaption>
+          </figure>
+          <p className="cheat-side">
+            Hold the touch to sustain. Raise the hand to open the filter; tilt the wrist for more space.
+          </p>
+        </div>
       </section>
       <section>
-        <h3>No camera</h3>
-        <p>
-          Press and drag on the lanes, hold the chord tiles. Or use keys: <kbd>A</kbd>–<kbd>'</kbd> melody,{" "}
-          <kbd>1</kbd>–<kbd>4</kbd> chords, <kbd>Space</kbd> beat, <kbd>R</kbd> loop, <kbd>Z</kbd>/<kbd>X</kbd> octave,{" "}
-          <kbd>T</kbd> tap tempo. <kbd>Shift</kbd> adds harmony.
-        </p>
+        <h3>Keys</h3>
+        <dl className="keys">
+          <dt><kbd>A</kbd>–<kbd>'</kbd></dt><dd>strings</dd>
+          <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>chords</dd>
+          <dt><kbd>Shift</kbd></dt><dd>harmony</dd>
+          <dt><kbd>Space</kbd></dt><dd>beat</dd>
+          <dt><kbd>R</kbd></dt><dd>loop</dd>
+          <dt><kbd>⌫</kbd></dt><dd>undo layer</dd>
+          <dt><kbd>Z</kbd> <kbd>X</kbd></dt><dd>octave</dd>
+          <dt><kbd>T</kbd></dt><dd>tap tempo</dd>
+        </dl>
       </section>
     </div>
   );
@@ -43,23 +109,27 @@ export function App() {
   const s = useStore(settings);
   const l = useStore(live);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [tab, setTab] = useState<Tab>("beat");
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1100);
+  const [tab, setTab] = useState<Tab | null>(null);
   const [help, setHelp] = useState(false);
+  const [tour, setTour] = useState<InputMode | null>(null);
 
   // The whole interface takes its accent from the chord that is sounding.
+  const chord = l.chordSlot >= 0 ? s.chords[l.chordSlot] : null;
   useEffect(() => {
-    const chord = l.chordSlot >= 0 ? s.chords[l.chordSlot] : null;
-    document.documentElement.style.setProperty("--hue", String(chord ? pitchHue(chord.root) : 36));
-  }, [l.chordSlot, s.chords]);
+    document.documentElement.style.setProperty("--hue", String(chord ? pitchHue(chord.root) : 68));
+  }, [chord]);
 
   useEffect(() => {
     const typing = (t: EventTarget | null) =>
-      t instanceof HTMLElement && (t.tagName === "SELECT" || t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "range" && (t as HTMLInputElement).type !== "checkbox"));
+      t instanceof HTMLElement &&
+      (t.tagName === "SELECT" ||
+        t.tagName === "TEXTAREA" ||
+        (t instanceof HTMLInputElement && t.type !== "range" && t.type !== "checkbox"));
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       if (e.key === "Escape") {
         setHelp(false);
+        setTab(null);
         return;
       }
       if (e.key === "?") {
@@ -89,130 +159,187 @@ export function App() {
     else if (videoRef.current) void app.enableCamera(videoRef.current);
   };
 
-  const loopLabel =
-    l.loop === "armed" ? "Armed" : l.loop === "recording" ? "Recording" : l.layers ? `Loop · ${l.layers}` : "Loop";
+  const begin = (mode: InputMode) => {
+    void app.start();
+    if (mode === "camera" && videoRef.current) void app.enableCamera(videoRef.current);
+    if (seenTour()) app.togglePlay(true);
+    else setTour(mode);
+  };
+
+  const endTour = () => {
+    setTour(null);
+    try {
+      localStorage.setItem(TOURED, "1");
+    } catch {
+      /* private mode — the tour simply shows again next visit */
+    }
+  };
+
+  const replay = () => {
+    setHelp(false);
+    setTab(null);
+    app.togglePlay(false);
+    app.clearLoop();
+    setTour(l.camera === "on" ? "camera" : "pointer");
+  };
+
+  const loopText =
+    l.loop === "armed" ? "armed" : l.loop === "recording" ? "rec" : l.layers ? `${l.layers} layer${l.layers > 1 ? "s" : ""}` : "loop";
 
   return (
-    <div className="app" data-panel={panelOpen}>
-      <header className="bar">
+    <div className="app" data-started={l.started}>
+      <header className="top">
         <div className="brand">
-          <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden>
-            <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity=".6" fill="none">
-              <path d="M6 23 L14 7 L26 13 L20 26 Z M14 7 L20 26 M6 23 L26 13" />
-            </g>
-            <circle cx="6" cy="23" r="2.8" className="brand-dot" />
-            <circle cx="14" cy="7" r="2.8" fill="currentColor" />
-            <circle cx="26" cy="13" r="2.8" fill="currentColor" />
-            <circle cx="20" cy="26" r="2.8" fill="currentColor" />
-          </svg>
+          <Mark />
           <span>plexus</span>
         </div>
 
-        <label className="key">
-          <span className="sr">Key</span>
-          <select value={s.keyRoot} onChange={(e) => app.setKey(Number(e.target.value))}>
-            {NOTE_NAMES.map((n, i) => (
-              <option key={n} value={i}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <span className="key-scale">{SCALES[s.scale].name}</span>
-        </label>
-
-        <div className="transport">
-          <button type="button" className="tbtn tbtn-main" aria-pressed={l.playing} onClick={() => app.togglePlay()}>
-            <span className="glyph" aria-hidden>{l.playing ? "■" : "▶"}</span>
-            Beat
-          </button>
-          <button type="button" className="tbtn" data-state={l.loop} aria-pressed={l.loop !== "idle"} onClick={() => app.toggleLoop()}>
-            <span className="glyph dot" aria-hidden />
-            {loopLabel}
-          </button>
-          <button type="button" className="tbtn" aria-pressed={l.autoplay} onClick={() => app.toggleAutoplay()}>
-            <span className="glyph" aria-hidden>✦</span>
-            Autoplay
-          </button>
-          <button type="button" className="tbtn tbtn-bpm" onClick={() => app.tapTempo()} title="Tap to set the tempo">
-            <b>{s.bpm}</b> bpm
-          </button>
+        <div className="lcd" aria-live="off">
+          <label className="lcd-key">
+            <span className="sr">Key</span>
+            <select value={s.keyRoot} onChange={(e) => app.setKey(Number(e.target.value))}>
+              {NOTE_NAMES.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="lcd-dim">{SCALES[s.scale].name}</span>
+          <span className="lcd-chord" data-on={chord !== null && chord !== undefined}>
+            {chord ? chordName(chord) : "—"}
+          </span>
         </div>
 
         <div className="tools">
           {l.takeUrl && !l.taking && (
-            <a className="tbtn" href={l.takeUrl} download="plexus-take.webm">
-              ↓ Take
+            <a className="hbtn" href={l.takeUrl} download="plexus-take.webm">
+              ↓ Save take
             </a>
           )}
-          <button type="button" className="tbtn" data-state={l.taking ? "recording" : "idle"} aria-pressed={l.taking} onClick={() => void app.toggleTake()}>
-            <span className="glyph dot" aria-hidden />
-            {l.taking ? "Stop" : "Record"}
+          <button type="button" className="hbtn" data-rec={l.taking} aria-pressed={l.taking} onClick={() => void app.toggleTake()}>
+            <i className="led" />
+            {l.taking ? "Stop" : "Rec"}
           </button>
-          <button type="button" className="tbtn" aria-pressed={camOn} onClick={toggleCamera}>
+          <button type="button" className="hbtn" aria-pressed={camOn} onClick={toggleCamera}>
+            <i className="led" />
             {l.camera === "loading" ? "Camera…" : "Camera"}
           </button>
-          <button type="button" className="tbtn" aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-            Controls
-          </button>
-          <button type="button" className="tbtn tbtn-icon" onClick={() => setHelp(true)} aria-label="How to play">
+          <button type="button" className="hbtn hbtn-sq" onClick={() => setHelp(true)} aria-label="How to play">
             ?
           </button>
         </div>
       </header>
 
-      <main className="main">
-        <Stage videoRef={videoRef} />
-        {panelOpen && <Panel tab={tab} onTab={setTab} onClose={() => setPanelOpen(false)} />}
-      </main>
+      <Stage videoRef={videoRef} quiet={tour !== null}>
+        {tab && l.started && <Panel tab={tab} onClose={() => setTab(null)} />}
+        {tour && <Onboarding key={tour} mode={tour} onMode={setTour} onDone={endTour} />}
+      </Stage>
+
+      <footer className="dock">
+        <div className="dock-go">
+          <button
+            type="button"
+            className="round round-play"
+            aria-pressed={l.playing}
+            aria-label={l.playing ? "Stop the beat" : "Start the beat"}
+            onClick={() => app.togglePlay()}
+          >
+            {l.playing ? (
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><rect x="4" y="4" width="12" height="12" rx="1.5" fill="currentColor" /></svg>
+            ) : (
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M6 3.5v13l11-6.5z" fill="currentColor" /></svg>
+            )}
+          </button>
+          <button
+            type="button"
+            className="round round-loop"
+            data-state={l.loop}
+            aria-pressed={l.loop !== "idle"}
+            aria-label={`Looper: ${loopText}`}
+            onClick={() => app.toggleLoop()}
+          >
+            <LoopRing />
+            <i className="round-dot" />
+          </button>
+          <div className="readout">
+            <span className="readout-label">{loopText}</span>
+            <div className="bpm">
+              <button type="button" aria-label="Slower" onClick={() => settings.set({ bpm: Math.max(60, s.bpm - 1) })}>−</button>
+              <button type="button" className="bpm-num" title="Tap to set the tempo" onClick={() => app.tapTempo()}>
+                {s.bpm}
+              </button>
+              <button type="button" aria-label="Faster" onClick={() => settings.set({ bpm: Math.min(180, s.bpm + 1) })}>+</button>
+            </div>
+          </div>
+        </div>
+
+        <nav className="dock-tabs" aria-label="Controls">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" className="dtab" aria-pressed={tab === t.id} onClick={() => setTab(tab === t.id ? null : t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        <button type="button" className="hbtn dock-auto" aria-pressed={l.autoplay} onClick={() => app.toggleAutoplay()}>
+          <i className="led" />
+          Autoplay
+        </button>
+      </footer>
 
       {!l.started && (
-        <div className="overlay">
-          <div className="intro">
-            <p className="eyebrow">plexus · an instrument made of air</p>
-            <h1>Play music with your hands.</h1>
+        <div className="intro">
+          <div className="intro-inner">
+            <p className="dateline">
+              <Mark /> plexus — an instrument made of air
+            </p>
+            <h1>
+              Play
+              <br />
+              the <em>air.</em>
+            </h1>
             <p className="lede">
-              Melody in one hand, chords in the other, drums, bass and a looper underneath. Every note lands in key.
-              It all runs in this tab — your camera feed never leaves your device.
+              Your webcam turns two hands into a band. One plays melody on strings of light, the other holds chords,
+              and drums, bass and a looper fall in underneath.
             </p>
             <div className="intro-actions">
-              <button
-                type="button"
-                className="cta"
-                onClick={() => {
-                  if (videoRef.current) void app.enableCamera(videoRef.current);
-                  app.togglePlay(true);
-                }}
-              >
-                Start with camera
+              <button type="button" className="cta" onClick={() => begin("camera")}>
+                Use my camera
+                <span aria-hidden>→</span>
               </button>
-              <button
-                type="button"
-                className="cta cta-ghost"
-                onClick={() => {
-                  void app.start();
-                  app.togglePlay(true);
-                }}
-              >
-                Use mouse, touch or keys
+              <button type="button" className="cta cta-ghost" onClick={() => begin("pointer")}>
+                Mouse &amp; keys instead
               </button>
-              <button type="button" className="cta cta-ghost" onClick={() => app.toggleAutoplay()}>
+              <button type="button" className="cta cta-text" onClick={() => app.toggleAutoplay()}>
                 Just listen
               </button>
             </div>
-            <Guide />
+            <ol className="intro-steps">
+              <li><b>01</b>Allow the camera</li>
+              <li><b>02</b>Learn it in a minute</li>
+              <li><b>03</b>Loop yourself</li>
+            </ol>
           </div>
+          <p className="intro-foot">Runs in this tab · video never leaves your device · no account</p>
         </div>
       )}
 
       {help && l.started && (
-        <div className="overlay" onClick={() => setHelp(false)}>
-          <div className="intro" role="dialog" aria-label="How to play" onClick={(e) => e.stopPropagation()}>
-            <p className="eyebrow">how to play</p>
-            <Guide />
-            <div className="intro-actions">
-              <button type="button" className="cta" onClick={() => setHelp(false)}>
-                Got it
+        <div className="modal" onClick={() => setHelp(false)}>
+          <div className="modal-card" role="dialog" aria-label="How to play" onClick={(e) => e.stopPropagation()}>
+            <header className="sheet-head">
+              <h2>How to play</h2>
+              <button type="button" className="sheet-close" onClick={() => setHelp(false)} aria-label="Close">
+                ✕
               </button>
+            </header>
+            <Cheatsheet />
+            <div className="modal-foot">
+              <button type="button" className="cta cta-small" onClick={replay}>
+                Replay the tutorial
+              </button>
+              <KeyGlyph label="?" />
             </div>
           </div>
         </div>

@@ -184,6 +184,10 @@ export interface Layout {
   chordY: [number, number];
 }
 
+export type AppEvent =
+  | { type: "note"; src: string; midi: number }
+  | { type: "chord"; src: string; slot: number };
+
 const KEY_LANES = "asdfghjkl;'";
 const DRUM_MIDI: Record<DrumVoice, number> = { kick: 36, snare: 38, hat: 42, open: 46, clap: 39, perc: 76 };
 
@@ -208,6 +212,13 @@ class Plexus {
   /** Notes that just began, for particle bursts. */
   bursts: { midi: number; lane: number; y: number }[] = [];
   slot = -1;
+  /** Where the melody hand / mouse is hovering: x across the strings, y = expression. */
+  cursor: { x: number; y: number } | null = null;
+  /** The chord hand's filter position 0…1, or null when no chord hand is up. */
+  padOpen: number | null = null;
+  /** Which part of the stage the tutorial is pointing at. */
+  coach: "lanes" | "chords" | null = null;
+  private listeners = new Set<(e: AppEvent) => void>();
   /** Maps a mirrored, video-normalized point to stage-normalized space. */
   mapVideo: (p: Pt) => Pt = (p) => p;
 
@@ -218,6 +229,7 @@ class Plexus {
   /** The step most recently handed to the scheduler. */
   private curStep = 0;
   private handLead = false;
+  private handCursor = false;
   private handTouch = -1;
   private handChord = -1;
   private keysDown = new Set<string>();
@@ -235,6 +247,15 @@ class Plexus {
         if (document.hidden) this.releaseAll();
       });
     }
+  }
+
+  on(fn: (e: AppEvent) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(e: AppEvent): void {
+    this.listeners.forEach((fn) => fn(e));
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -281,8 +302,8 @@ class Plexus {
   layout(): Layout {
     const swap = settings.get().swapHands;
     return swap
-      ? { lanes: [0.025, 0.71], chords: [0.75, 0.975], chordY: [0.16, 0.84] }
-      : { lanes: [0.29, 0.975], chords: [0.025, 0.25], chordY: [0.16, 0.84] };
+      ? { lanes: [0.03, 0.7], chords: [0.75, 0.98], chordY: [0.12, 0.88] }
+      : { lanes: [0.3, 0.97], chords: [0.02, 0.25], chordY: [0.12, 0.88] };
   }
 
   toast(msg: string): void {
@@ -341,6 +362,7 @@ class Plexus {
     this.manual = this.manual.filter((m) => m.src !== src);
     this.manual.push({ src, slot });
     this.applyChord();
+    this.emit({ type: "chord", src, slot });
     if (this.transport.playing) {
       this.looper.noteEnd(`c:${src}`, this.pos());
       this.looper.noteStart(`c:${src}`, "chord", slot, this.pos());
@@ -402,6 +424,7 @@ class Plexus {
       this.midi.on(0, s.midi, Math.round(vel * 127));
     }
     this.bursts.push({ midi: s.midi, lane: s.lane, y: s.y });
+    this.emit({ type: "note", src, midi: s.midi });
   }
 
   leadDown(src: string, x: number, y: number, mode: LeadMode = "note"): void {
@@ -459,9 +482,11 @@ class Plexus {
     const lay = this.layout();
 
     if (lead) {
+      this.handCursor = true;
       const p = this.mapVideo(lead.pinch);
       const x = (p.x - lay.lanes[0]) / (lay.lanes[1] - lay.lanes[0]);
       const y = clamp01(1 - (p.y - 0.12) / 0.76);
+      this.cursor = { x, y };
       if (lead.touch !== this.handTouch) {
         if (this.handLead) this.leadUp("hand");
         this.handLead = lead.touch >= 0;
@@ -472,10 +497,12 @@ class Plexus {
       } else {
         this.engine.setExpression(y);
       }
-    } else if (this.handLead || this.handTouch !== -1) {
+    } else if (this.handLead || this.handTouch !== -1 || this.handCursor) {
+      this.cursor = null;
       this.leadUp("hand");
       this.handLead = false;
       this.handTouch = -1;
+      this.handCursor = false;
     }
 
     if (chord) {
@@ -485,10 +512,12 @@ class Plexus {
         else this.chordUp("hand");
       }
       const c = this.mapVideo(chord.center);
-      this.engine.setPadOpen(clamp01(1 - (c.y - 0.2) / 0.65));
+      this.padOpen = clamp01(1 - (c.y - 0.2) / 0.65);
+      this.engine.setPadOpen(this.padOpen);
       this.engine.setSpaceMod(deadzone(chord.roll, 0.22, 1.1));
-    } else if (this.handChord !== -1) {
+    } else if (this.handChord !== -1 || this.padOpen !== null) {
       this.handChord = -1;
+      this.padOpen = null;
       this.chordUp("hand");
       this.engine.setSpaceMod(0);
     }
@@ -501,6 +530,8 @@ class Plexus {
 
   disableCamera(): void {
     this.tracker.disable();
+    this.cursor = null;
+    this.padOpen = null;
     this.engine.setSpaceMod(0);
     this.engine.setPadOpen(0.55);
   }
@@ -702,6 +733,13 @@ class Plexus {
     const midi = this.ladder[lane]!;
     this.engine.leadNote(midi, time, len * dur * 0.9, 0.7);
     this.ghosts.push({ midi, t0: time, t1: time + len * dur * 0.9, fired: false });
+  }
+
+  /** 0…1 through the loop, for the dock's progress ring. */
+  loopPhase(): number {
+    if (!this.transport.playing) return 0;
+    const a = this.transport.audibleStep();
+    return a < 0 ? 0 : (a % this.looper.length) / this.looper.length;
   }
 
   // ---------------------------------------------------------------- extras

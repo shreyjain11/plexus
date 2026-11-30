@@ -15,7 +15,7 @@ import {
 } from "../music/theory";
 
 export type Tab = "beat" | "sound" | "chords" | "setup";
-const TABS: { id: Tab; label: string }[] = [
+export const TABS: { id: Tab; label: string }[] = [
   { id: "beat", label: "Beat" },
   { id: "sound", label: "Sound" },
   { id: "chords", label: "Chords" },
@@ -116,25 +116,20 @@ function StepGrid({ s }: { s: Settings }) {
 
 const set = (patch: Partial<Settings>) => settings.set(patch);
 
-export function Panel({ tab, onTab, onClose }: { tab: Tab; onTab: (t: Tab) => void; onClose: () => void }) {
+export function Panel({ tab, onClose }: { tab: Tab; onClose: () => void }) {
   const s = useStore(settings);
   const l = useStore(live);
   const [slot, setSlot] = useState(0);
   const chord = s.chords[slot]!;
 
   return (
-    <aside className="panel" aria-label="Instrument controls">
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="tab" onClick={() => onTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-        <button type="button" className="tab tab-close" onClick={onClose} aria-label="Close controls">
+    <aside className="sheet" aria-label={`${TABS.find((t) => t.id === tab)!.label} controls`}>
+      <header className="sheet-head">
+        <h2>{TABS.find((t) => t.id === tab)!.label}</h2>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
           ✕
         </button>
-      </div>
-
+      </header>
       <div className="panel-body" role="tabpanel">
         {tab === "beat" && (
           <>
