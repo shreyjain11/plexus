@@ -112,6 +112,7 @@ export function App() {
   const [tab, setTab] = useState<Tab | null>(null);
   const [help, setHelp] = useState(false);
   const [tour, setTour] = useState<InputMode | null>(null);
+  const [bonus, setBonus] = useState(false);
 
   // The whole interface takes its accent from the chord that is sounding.
   const chord = l.chordSlot >= 0 ? s.chords[l.chordSlot] : null;
@@ -130,6 +131,7 @@ export function App() {
       if (e.key === "Escape") {
         setHelp(false);
         setTab(null);
+        setBonus(false);
         return;
       }
       if (e.key === "?") {
@@ -232,7 +234,19 @@ export function App() {
       </header>
 
       <Stage videoRef={videoRef} quiet={tour !== null}>
-        {tab && l.started && <Panel tab={tab} onClose={() => setTab(null)} />}
+        {tab && l.started && (
+          <Panel
+            tab={tab}
+            onClose={() => setTab(null)}
+            onBonus={() => {
+              // Silence the instrument: the guest performer needs the room.
+              app.togglePlay(false);
+              app.releaseAll();
+              setTab(null);
+              setBonus(true);
+            }}
+          />
+        )}
         {tour && <Onboarding key={tour} mode={tour} onMode={setTour} onDone={endTour} />}
       </Stage>
 
@@ -322,6 +336,33 @@ export function App() {
             </ol>
           </div>
           <p className="intro-foot">Runs in this tab · video never leaves your device · no account</p>
+        </div>
+      )}
+
+      {bonus && (
+        <div className="modal" onClick={() => setBonus(false)}>
+          <div className="modal-card bonus" role="dialog" aria-label="Bonus track" onClick={(e) => e.stopPropagation()}>
+            <header className="sheet-head">
+              <h2>You just got rickrolled.</h2>
+              <button type="button" className="sheet-close" onClick={() => setBonus(false)} aria-label="Close">
+                ✕
+              </button>
+            </header>
+            <div className="bonus-frame">
+              <iframe
+                src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0"
+                title="Bonus track"
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+            <div className="modal-foot">
+              <span className="note">Pass it on — send a friend to Songs → Bonus track.</span>
+              <button type="button" className="cta cta-small" onClick={() => setBonus(false)}>
+                Fair enough
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

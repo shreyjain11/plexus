@@ -937,6 +937,85 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink-3);
 }
 
+/* songs */
+
+.songs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.songs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raise);
+}
+
+.songs b {
+  display: block;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.songs small {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.tag {
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.btn-go {
+  flex: none;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.btn-go:hover:not(:disabled) {
+  color: var(--accent-ink);
+}
+
+.bonus-frame {
+  aspect-ratio: 16 / 9;
+  margin: 0 20px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #000;
+}
+
+.bonus-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.bonus .note {
+  margin: 0;
+}
+
 /* step grid */
 
 .grid {

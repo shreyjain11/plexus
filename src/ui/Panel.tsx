@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DRUM_VOICES, LEAD_PATCHES, PAD_PATCHES } from "../audio/engine";
 import { GROOVES, STEPS } from "../audio/patterns";
-import { app, live, settings, type Settings } from "../core/app";
+import { SONGS, app, live, settings, type Settings } from "../core/app";
 import { useStore } from "../core/store";
 import {
   NOTE_NAMES,
@@ -14,8 +14,9 @@ import {
   type SnapMode,
 } from "../music/theory";
 
-export type Tab = "beat" | "sound" | "chords" | "setup";
+export type Tab = "songs" | "beat" | "sound" | "chords" | "setup";
 export const TABS: { id: Tab; label: string }[] = [
+  { id: "songs", label: "Songs" },
   { id: "beat", label: "Beat" },
   { id: "sound", label: "Sound" },
   { id: "chords", label: "Chords" },
@@ -116,7 +117,7 @@ function StepGrid({ s }: { s: Settings }) {
 
 const set = (patch: Partial<Settings>) => settings.set(patch);
 
-export function Panel({ tab, onClose }: { tab: Tab; onClose: () => void }) {
+export function Panel({ tab, onClose, onBonus }: { tab: Tab; onClose: () => void; onBonus: () => void }) {
   const s = useStore(settings);
   const l = useStore(live);
   const [slot, setSlot] = useState(0);
@@ -131,6 +132,37 @@ export function Panel({ tab, onClose }: { tab: Tab; onClose: () => void }) {
         </button>
       </header>
       <div className="panel-body" role="tabpanel">
+        {tab === "songs" && (
+          <>
+            <h3>Example songs</h3>
+            <ul className="songs">
+              {SONGS.map((song) => (
+                <li key={song.id}>
+                  <div>
+                    <b>{song.name}</b>
+                    <small>{song.blurb}</small>
+                  </div>
+                  <button type="button" className="btn btn-go" onClick={() => { app.playSong(song.id); onClose(); }}>
+                    ▶ Play
+                  </button>
+                </li>
+              ))}
+              <li>
+                <div>
+                  <b>Bonus track <span className="tag">new</span></b>
+                  <small>A certified 1987 classic, performed for you in full.</small>
+                </div>
+                <button type="button" className="btn btn-go" onClick={onBonus}>
+                  ▶ Play
+                </button>
+              </li>
+            </ul>
+            <p className="note">
+              Songs load into the looper. Stop one with <b>Clear</b> under Beat, or record your own with <kbd>R</kbd>.
+            </p>
+          </>
+        )}
+
         {tab === "beat" && (
           <>
             <h3>Groove</h3>
