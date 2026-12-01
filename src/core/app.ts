@@ -16,6 +16,7 @@ import {
   type ScaleId,
   type SnapMode,
 } from "../music/theory";
+import { SONGS, songLayers, songSteps } from "../music/songs";
 import { MidiOut } from "./midi";
 import { createStore } from "./store";
 
@@ -183,39 +184,6 @@ export interface Layout {
   /** Vertical extent of the four chord cells. */
   chordY: [number, number];
 }
-
-/** A demo tune, stored the way the looper stores a take so you can play over it. */
-export interface Song {
-  id: string;
-  name: string;
-  blurb: string;
-  keyRoot: number;
-  presetId: string;
-  grooveId: string;
-  bpm: number;
-  bars: number;
-  /** [step, length in steps, string index] */
-  notes: [number, number, number][];
-}
-
-export const SONGS: Song[] = [
-  {
-    id: "first-light",
-    name: "First Light",
-    blurb: "An original four-bar tune in A minor. It loads as a loop — play over it.",
-    keyRoot: 9,
-    presetId: "dusk",
-    grooveId: "drift",
-    bpm: 96,
-    bars: 4,
-    notes: [
-      [0, 3, 11], [4, 2, 9], [6, 2, 8], [8, 4, 7], [14, 2, 6],
-      [16, 3, 7], [20, 2, 9], [22, 2, 11], [24, 4, 10], [30, 2, 9],
-      [32, 3, 11], [36, 2, 13], [38, 2, 11], [40, 2, 10], [42, 4, 9],
-      [48, 3, 8], [52, 2, 10], [54, 2, 8], [56, 6, 7],
-    ],
-  },
-];
 
 export type AppEvent =
   | { type: "note"; src: string; midi: number }
@@ -833,18 +801,17 @@ class Plexus {
     settings.set({ chords, presetId: null });
   }
 
-  /** Load a demo song into the looper and start the band. */
+  /** Load an example song into the looper and start the band. */
   playSong(id: string): void {
     const song = SONGS.find((x) => x.id === id);
-    const preset = PROGRESSIONS.find((p) => p.id === song?.presetId);
     const groove = GROOVES.find((g) => g.id === song?.grooveId);
-    if (!song || !preset || !groove) return;
+    if (!song || !groove) return;
     void this.start().then(() => {
       settings.set({
         keyRoot: song.keyRoot,
-        scale: preset.scale,
-        chords: applyPreset(preset, song.keyRoot),
-        presetId: preset.id,
+        scale: song.scale,
+        chords: song.chords.map(([root, quality]) => ({ root, quality })),
+        presetId: null,
         snap: "scale",
         octave: 0,
         grooveId: groove.id,
@@ -852,24 +819,17 @@ class Plexus {
         bass: [...groove.bass],
         swing: groove.swing,
         bpm: song.bpm,
-        autoChords: true,
+        autoChords: false,
       });
       this.looper.clear();
       this.loopChord = null;
-      this.looper.length = song.bars * STEPS;
-      this.looper.layers = [
-        song.notes.map(([start, dur, lane]) => ({
-          kind: "lead" as const,
-          start,
-          dur,
-          midi: this.ladder[Math.min(lane, this.ladder.length - 1)]!,
-        })),
-      ];
+      this.looper.length = songSteps(song);
+      this.looper.layers = songLayers(song);
       this.looper.state = "playing";
       if (this.transport.playing) this.transport.stop();
       this.curStep = 0;
       this.transport.start();
-      live.set({ playing: true, loop: "playing", layers: 1, autoplay: false });
+      live.set({ playing: true, loop: "playing", layers: this.looper.layers.length, autoplay: false });
       this.applyChord(undefined, true);
       this.toast(`${song.name} is looping — play over it`);
     });

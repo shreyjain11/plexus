@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { DRUM_VOICES, LEAD_PATCHES, PAD_PATCHES } from "../audio/engine";
 import { GROOVES, STEPS } from "../audio/patterns";
-import { SONGS, app, live, settings, type Settings } from "../core/app";
+import { app, live, settings, type Settings } from "../core/app";
+import { SONGS } from "../music/songs";
 import { useStore } from "../core/store";
 import {
   NOTE_NAMES,
@@ -140,7 +141,7 @@ export function Panel({ tab, onClose, onBonus }: { tab: Tab; onClose: () => void
                 <li key={song.id}>
                   <div>
                     <b>{song.name}</b>
-                    <small>{song.blurb}</small>
+                    <small>{song.by}</small>
                   </div>
                   <button type="button" className="btn btn-go" onClick={() => { app.playSong(song.id); onClose(); }}>
                     ▶ Play
@@ -150,7 +151,7 @@ export function Panel({ tab, onClose, onBonus }: { tab: Tab; onClose: () => void
               <li>
                 <div>
                   <b>Bonus track <span className="tag">new</span></b>
-                  <small>A certified 1987 classic, performed for you in full.</small>
+                  <small>Chart-topper · 1987</small>
                 </div>
                 <button type="button" className="btn btn-go" onClick={onBonus}>
                   ▶ Play
@@ -158,7 +159,8 @@ export function Panel({ tab, onClose, onBonus }: { tab: Tab; onClose: () => void
               </li>
             </ul>
             <p className="note">
-              Songs load into the looper. Stop one with <b>Clear</b> under Beat, or record your own with <kbd>R</kbd>.
+              Songs load into the looper with their key and chords — every string still fits, so play along. Stop one
+              with <b>Clear</b> under Beat.
             </p>
           </>
         )}
